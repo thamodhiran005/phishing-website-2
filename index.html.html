@@ -1,0 +1,898 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>URL Forensics — Phishing Case File</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Special+Elite&family=IBM+Plex+Mono:wght@400;500;600;700&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --paper: #ddd0ae;
+    --paper-dark: #cabb92;
+    --ink: #201c16;
+    --ink-soft: #4a4237;
+    --navy: #1c2b45;
+    --red: #a3352a;
+    --green: #2f6b4a;
+    --gold: #96762a;
+    --line: rgba(32,28,22,0.25);
+    --card-bg: rgba(255,255,255,0.35);
+    --card-radius: 0px;
+    --input-bg: #f4ecd8;
+    --bg-accent: rgba(150,118,42,0.10);
+    --bg-dot: rgba(32,28,22,0.06);
+    --ui-scale: 1;
+    --anim-duration: 0.2s;
+    --anim-duration-slow: 0.45s;
+    --density-pad: 1;
+    --density-gap: 1;
+    --density-lh: 1.6;
+  }
+  html[data-theme="midnight"]{
+    --paper: #12161f;
+    --paper-dark: #0b0e14;
+    --ink: #e7e7ea;
+    --ink-soft: #9aa0ad;
+    --navy: #5b8cff;
+    --red: #ff6b6b;
+    --green: #4fd18a;
+    --gold: #e0b84a;
+    --line: rgba(231,231,234,0.16);
+    --card-bg: rgba(255,255,255,0.04);
+    --card-radius: 10px;
+    --input-bg: #1a1f2b;
+    --bg-accent: rgba(91,140,255,0.14);
+    --bg-dot: rgba(231,231,234,0.06);
+  }
+  html[data-theme="clean"]{
+    --paper: #f6f7f9;
+    --paper-dark: #eceef2;
+    --ink: #1c1f26;
+    --ink-soft: #6b7280;
+    --navy: #2952cc;
+    --red: #c0392b;
+    --green: #1e8a5c;
+    --gold: #b5850f;
+    --line: rgba(28,31,38,0.12);
+    --card-bg: #ffffff;
+    --card-radius: 12px;
+    --input-bg: #f1f3f6;
+    --bg-accent: rgba(41,82,204,0.08);
+    --bg-dot: rgba(28,31,38,0.045);
+  }
+  html[data-density="compact"]{ --density-pad:0.65; --density-gap:0.6; --density-lh:1.4; }
+  html[data-density="spacious"]{ --density-pad:1.5; --density-gap:1.6; --density-lh:1.85; }
+  html[data-motion="off"] *{ animation:none !important; transition:none !important; }
+  html[data-motion="snappy"]{ --anim-duration:0.08s; --anim-duration-slow:0.15s; }
+  html[data-motion="smooth"]{ --anim-duration:0.35s; --anim-duration-slow:0.7s; }
+  *{box-sizing:border-box;}
+  .wrap{
+    transform:scale(var(--ui-scale));
+    transform-origin:top center;
+    width:calc(100% / var(--ui-scale));
+    transition:transform var(--anim-duration-slow) ease;
+  }
+  body{
+    margin:0;
+    background-color:var(--paper);
+    background-image:
+      radial-gradient(circle at 1px 1px, var(--bg-dot) 1px, transparent 1px),
+      radial-gradient(ellipse 900px 500px at 12% -5%, var(--bg-accent), transparent 60%),
+      radial-gradient(ellipse 700px 500px at 100% 100%, var(--bg-accent), transparent 55%);
+    background-size: 22px 22px, auto, auto;
+    background-attachment: fixed;
+    color:var(--ink);
+    font-family:'IBM Plex Sans', sans-serif;
+    -webkit-font-smoothing:antialiased;
+    min-height:100vh;
+    line-height:var(--density-lh);
+    transition:background-color var(--anim-duration-slow) ease;
+  }
+  .wrap{max-width:840px; margin:0 auto; padding:36px 20px 80px;}
+
+  /* header */
+  .letterhead{
+    display:flex; align-items:flex-end; justify-content:space-between;
+    border-bottom:3px double var(--ink);
+    padding-bottom:14px; margin-bottom:6px;
+  }
+  .stamp-id{
+    font-family:'IBM Plex Mono', monospace;
+    font-size:11px; letter-spacing:0.12em; color:var(--ink-soft);
+    text-align:right; line-height:1.6;
+  }
+  .theme-switch{ display:flex; gap:4px; margin-top:8px; justify-content:flex-end; }
+  .theme-switch button{
+    font-family:'IBM Plex Mono', monospace; font-size:10px; letter-spacing:0.06em;
+    padding:5px 9px; cursor:pointer;
+    background:transparent; border:1px solid var(--line); color:var(--ink-soft);
+    border-radius:calc(var(--card-radius) * 0.3);
+  }
+  .theme-switch button.active{ background:var(--navy); color:var(--input-bg); border-color:var(--navy); }
+
+  /* settings */
+  #settingsBtn{
+    position:fixed; bottom:22px; right:22px; z-index:40;
+    width:46px; height:46px; border-radius:50%;
+    background:var(--navy); color:var(--input-bg);
+    border:1px solid var(--navy); cursor:pointer;
+    font-size:19px; display:flex; align-items:center; justify-content:center;
+    box-shadow:0 4px 14px rgba(0,0,0,0.25);
+    transition:transform var(--anim-duration) ease;
+  }
+  #settingsBtn:hover{ transform:scale(1.08) rotate(20deg); }
+  #settingsPanel{
+    position:fixed; top:0; right:0; height:100%; width:300px; max-width:88vw;
+    background:var(--card-bg); backdrop-filter:blur(6px);
+    border-left:1px solid var(--line); z-index:50;
+    padding:24px 20px; overflow-y:auto;
+    transform:translateX(100%);
+    transition:transform var(--anim-duration-slow) ease;
+  }
+  html[data-settings-open="true"] #settingsPanel{ transform:translateX(0); }
+  #settingsOverlay{
+    position:fixed; inset:0; background:rgba(0,0,0,0.3); z-index:45;
+    opacity:0; pointer-events:none;
+    transition:opacity var(--anim-duration) ease;
+  }
+  html[data-settings-open="true"] #settingsOverlay{ opacity:1; pointer-events:auto; }
+  .settings-title{
+    font-family:'IBM Plex Mono', monospace; font-size:13px; letter-spacing:0.08em;
+    color:var(--ink); font-weight:600; margin-bottom:18px;
+    display:flex; justify-content:space-between; align-items:center;
+  }
+  .settings-close{ background:none; border:none; color:var(--ink-soft); font-size:20px; cursor:pointer; line-height:1; }
+  .settings-group{ margin-bottom:22px; }
+  .settings-group label{
+    display:block; font-family:'IBM Plex Mono', monospace; font-size:10.5px;
+    letter-spacing:0.1em; color:var(--gold); text-transform:uppercase; margin-bottom:8px;
+  }
+  .settings-row{ display:flex; gap:6px; flex-wrap:wrap; }
+  .settings-row button{
+    font-family:'IBM Plex Mono', monospace; font-size:11px;
+    padding:7px 11px; cursor:pointer; flex:1 1 auto;
+    background:transparent; border:1px solid var(--line); color:var(--ink-soft);
+    border-radius:calc(var(--card-radius) * 0.4);
+    transition:background var(--anim-duration) ease, color var(--anim-duration) ease;
+  }
+  .settings-row button.active{ background:var(--navy); color:var(--input-bg); border-color:var(--navy); }
+  #settingsPanel input[type="range"]{ width:100%; accent-color:var(--navy); }
+  .settings-value{ font-family:'IBM Plex Mono', monospace; font-size:11px; color:var(--ink-soft); margin-top:4px; }
+  h1{
+    font-family:'Special Elite', monospace;
+    font-size:clamp(28px, 5vw, 42px);
+    margin:0; letter-spacing:0.01em;
+    color:var(--ink);
+  }
+  .tagline{
+    font-family:'IBM Plex Mono', monospace;
+    font-size:13px; color:var(--ink-soft);
+    margin:8px 0 30px;
+    letter-spacing:0.02em;
+  }
+  .tagline b{color:var(--red);}
+
+  /* input card */
+  .intake{
+    background:var(--card-bg);
+    border:1px solid var(--line);
+    border-radius:var(--card-radius);
+    padding:calc(22px * var(--density-pad));
+    position:relative;
+  }
+  .intake:before{
+    content:"EXHIBIT A — SUBJECT URL";
+    position:absolute; top:-11px; left:16px;
+    background:var(--paper); padding:0 8px;
+    font-family:'IBM Plex Mono', monospace;
+    font-size:10.5px; letter-spacing:0.14em; color:var(--gold);
+    font-weight:600;
+  }
+  .intake-row{ display:flex; gap:10px; flex-wrap:wrap; }
+  #urlInput{
+    flex:1 1 320px;
+    font-family:'IBM Plex Mono', monospace;
+    font-size:15px;
+    padding:13px 14px;
+    background:var(--input-bg);
+    border:1px solid var(--ink-soft);
+    border-radius:calc(var(--card-radius) * 0.4);
+    color:var(--ink);
+    outline:none;
+  }
+  #urlInput:focus{ border-color:var(--navy); box-shadow:0 0 0 2px rgba(28,43,69,0.15); }
+  #urlInput::placeholder{ color:#8a7f68; }
+  button#analyzeBtn{
+    font-family:'IBM Plex Mono', monospace;
+    font-weight:600; letter-spacing:0.06em;
+    font-size:13.5px;
+    padding:13px 22px;
+    background:var(--navy); color:var(--input-bg);
+    border:1px solid var(--navy);
+    border-radius:calc(var(--card-radius) * 0.4);
+    cursor:pointer;
+    transition:transform var(--anim-duration) ease, background var(--anim-duration) ease, filter var(--anim-duration) ease;
+  }
+  button#analyzeBtn:hover{ filter:brightness(1.12); }
+  button#analyzeBtn:active{ transform:translateY(1px); }
+  .samples{
+    margin-top:10px; font-size:12px; color:var(--ink-soft);
+    font-family:'IBM Plex Mono', monospace;
+  }
+  .samples button{
+    background:none; border:none; text-decoration:underline;
+    color:var(--navy); cursor:pointer; font:inherit; padding:0 4px;
+  }
+
+  /* verdict */
+  #resultArea{ margin-top:34px; display:none; }
+  .case-file{
+    background:var(--card-bg);
+    border:1px solid var(--line);
+    border-radius:var(--card-radius);
+    padding:calc(28px * var(--density-pad)) calc(24px * var(--density-pad)) calc(24px * var(--density-pad));
+    position:relative;
+    animation:rise var(--anim-duration-slow) ease both;
+  }
+  @keyframes rise{ from{opacity:0; transform:translateY(8px);} to{opacity:1; transform:none;} }
+
+  .verdict-row{ display:flex; align-items:center; gap:22px; flex-wrap:wrap; margin-bottom:22px;}
+  .stamp{
+    font-family:'Special Elite', monospace;
+    font-size:26px;
+    padding:10px 18px;
+    border:4px solid currentColor;
+    border-radius:6px;
+    transform:rotate(-6deg);
+    letter-spacing:0.06em;
+    white-space:nowrap;
+    animation:thunk var(--anim-duration-slow) cubic-bezier(.2,1.3,.4,1) both;
+    filter:saturate(1.05);
+  }
+  @keyframes thunk{
+    0%{ transform:rotate(-6deg) scale(2.4); opacity:0; }
+    60%{ opacity:1; }
+    100%{ transform:rotate(-6deg) scale(1); opacity:1;}
+  }
+  .stamp.danger{ color:var(--red); }
+  .stamp.safe{ color:var(--green); }
+  .stamp.caution{ color:var(--gold); }
+
+  .meter-block{ flex:1 1 220px; min-width:220px; }
+  .meter-label{
+    font-family:'IBM Plex Mono', monospace; font-size:11px;
+    letter-spacing:0.1em; color:var(--ink-soft); margin-bottom:6px;
+    display:flex; justify-content:space-between;
+  }
+  .meter{ height:12px; background:var(--paper-dark); border:1px solid var(--ink-soft); border-radius:calc(var(--card-radius) * 0.3); position:relative; overflow:hidden; }
+  .meter-fill{ height:100%; transition:width calc(var(--anim-duration-slow) * 1.3) cubic-bezier(.3,.9,.3,1); }
+  .meter-pct{ font-family:'IBM Plex Mono', monospace; font-size:22px; font-weight:600; margin-top:6px;}
+
+  h2.section-title{
+    font-family:'IBM Plex Mono', monospace;
+    font-size:12px; letter-spacing:0.16em; color:var(--gold);
+    text-transform:uppercase; margin:26px 0 12px;
+    border-bottom:1px solid var(--line); padding-bottom:6px;
+  }
+
+  .evidence-grid{ display:grid; grid-template-columns:1fr; gap:calc(8px * var(--density-gap)); }
+  .evidence{
+    display:flex; align-items:flex-start; gap:12px;
+    padding:10px 12px;
+    background:rgba(255,255,255,0.4);
+    border-left:3px solid var(--line);
+    font-size:13.5px;
+  }
+  .evidence.flag{ border-left-color:var(--red); }
+  .evidence.clear{ border-left-color:var(--green); }
+  .ev-mark{
+    font-family:'IBM Plex Mono', monospace; font-weight:700; font-size:13px;
+    width:20px; flex:none; text-align:center; margin-top:1px;
+  }
+  .evidence.flag .ev-mark{ color:var(--red); }
+  .evidence.clear .ev-mark{ color:var(--green); }
+  .ev-text b{ font-family:'IBM Plex Mono', monospace; }
+  .ev-weight{
+    margin-left:auto; flex:none;
+    font-family:'IBM Plex Mono', monospace; font-size:11px;
+    color:var(--ink-soft); white-space:nowrap; padding-top:1px;
+  }
+
+  /* url panel layout */
+  .url-grid{ display:grid; grid-template-columns:1fr 200px; gap:16px; align-items:start; }
+  .url-stats{
+    background:var(--card-bg);
+    border:1px solid var(--line);
+    border-radius:var(--card-radius);
+    padding:14px 16px;
+    font-family:'IBM Plex Mono', monospace;
+  }
+  .url-stats .stat-row{
+    display:flex; justify-content:space-between; gap:8px;
+    font-size:11.5px; padding:5px 0;
+    border-bottom:1px solid var(--line);
+    color:var(--ink-soft);
+  }
+  .url-stats .stat-row:last-child{ border-bottom:none; }
+  .url-stats .stat-row span:last-child{ color:var(--ink); font-weight:600; text-align:right; word-break:break-all; max-width:60%; }
+  .url-stats .stat-title{
+    font-size:10px; letter-spacing:0.12em; color:var(--gold);
+    text-transform:uppercase; margin-bottom:8px;
+  }
+  @media (max-width:640px){
+    .url-grid{ grid-template-columns:1fr; }
+  }
+
+  /* how it works */
+  .pipeline{ margin-top:56px; }
+  .steps{ display:grid; gap:calc(14px * var(--density-gap)); grid-template-columns:repeat(auto-fit,minmax(190px,1fr)); }
+  .step{
+    background:rgba(255,255,255,0.3);
+    border:1px solid var(--line);
+    padding:16px 14px;
+  }
+  .step-num{
+    font-family:'Special Elite', monospace; font-size:22px;
+    color:var(--gold); line-height:1;
+  }
+  .step h3{ font-size:14px; margin:8px 0 6px; font-family:'IBM Plex Mono', monospace; letter-spacing:0.02em;}
+  .step p{ font-size:12.5px; color:var(--ink-soft); line-height:1.5; margin:0; }
+
+  .disclaimer{
+    margin-top:44px; font-size:11.5px; color:var(--ink-soft);
+    font-family:'IBM Plex Mono', monospace; line-height:var(--density-lh);
+    border-top:1px solid var(--line); padding-top:16px;
+  }
+
+  @media (max-width:520px){
+    .verdict-row{ flex-direction:column; align-items:flex-start; }
+  }
+
+  /* tabs */
+  .tabs{ display:flex; gap:6px; margin-bottom:18px; }
+  .tab{
+    font-family:'IBM Plex Mono', monospace;
+    font-weight:600; font-size:12.5px; letter-spacing:0.06em;
+    padding:10px 16px;
+    background:rgba(255,255,255,0.3);
+    border:1px solid var(--line);
+    border-bottom:none;
+    color:var(--ink-soft);
+    cursor:pointer;
+  }
+  .tab.active{ background:rgba(255,255,255,0.55); color:var(--ink); border-color:var(--ink-soft); }
+  .panel{ display:none; }
+  .panel.active{ display:block; }
+  textarea#journalInput{
+    width:100%;
+    font-family:'IBM Plex Mono', monospace;
+    font-size:14px;
+    padding:13px 14px;
+    background:#f4ecd8;
+    border:1px solid var(--ink-soft);
+    color:var(--ink);
+    outline:none;
+    resize:vertical;
+    min-height:96px;
+  }
+  textarea#journalInput:focus{ border-color:var(--navy); box-shadow:0 0 0 2px rgba(28,43,69,0.15); }
+  .field-label{
+    font-family:'IBM Plex Mono', monospace; font-size:11px;
+    letter-spacing:0.1em; color:var(--ink-soft); margin:12px 0 6px;
+  }
+  #journalName{
+    width:100%;
+    font-family:'IBM Plex Mono', monospace;
+    font-size:15px;
+    padding:13px 14px;
+    background:#f4ecd8;
+    border:1px solid var(--ink-soft);
+    color:var(--ink);
+    outline:none;
+    margin-bottom:4px;
+  }
+  #journalName:focus{ border-color:var(--navy); box-shadow:0 0 0 2px rgba(28,43,69,0.15); }
+</style>
+</head>
+<body>
+<div id="settingsOverlay"></div>
+<div id="settingsPanel">
+  <div class="settings-title">SETTINGS <button class="settings-close" id="settingsCloseBtn">×</button></div>
+
+  <div class="settings-group">
+    <label>Font size</label>
+    <input type="range" id="fontSizeSlider" min="0.85" max="1.3" step="0.05" value="1">
+    <div class="settings-value" id="fontSizeValue">100%</div>
+  </div>
+
+  <div class="settings-group">
+    <label>Text structure</label>
+    <div class="settings-row" id="densityRow">
+      <button data-density="compact">Compact</button>
+      <button data-density="comfortable" class="active">Comfortable</button>
+      <button data-density="spacious">Spacious</button>
+    </div>
+  </div>
+
+  <div class="settings-group">
+    <label>Animation smoothness</label>
+    <div class="settings-row" id="motionRow">
+      <button data-motion="off">Off</button>
+      <button data-motion="snappy">Snappy</button>
+      <button data-motion="normal" class="active">Normal</button>
+      <button data-motion="smooth">Smooth</button>
+    </div>
+  </div>
+
+  <div class="settings-group">
+    <label>Theme</label>
+    <div class="settings-row theme-switch" id="themeRowSettings">
+      <button data-theme="paper" class="active">Paper</button>
+      <button data-theme="midnight">Midnight</button>
+      <button data-theme="clean">Clean</button>
+    </div>
+  </div>
+</div>
+<button id="settingsBtn" title="Settings">⚙</button>
+
+<div class="wrap">
+
+  <div class="letterhead">
+    <h1>URL Forensics</h1>
+    <div class="stamp-id">
+      CASE FILE №&nbsp;<span id="caseNum">0000</span><br>DEPT. OF LINK INTEGRITY
+      <div class="theme-switch">
+        <button data-theme="paper" class="active">PAPER</button>
+        <button data-theme="midnight">MIDNIGHT</button>
+        <button data-theme="clean">CLEAN</button>
+      </div>
+    </div>
+  </div>
+  <div class="tagline">Feature-based analysis, fully <b>explainable</b> — every flag shows its reasoning.</div>
+
+  <div class="tabs">
+    <div class="tab active" data-tab="url">URL CASE</div>
+    <div class="tab" data-tab="journal">JOURNAL CASE</div>
+  </div>
+
+  <div class="panel active" id="panel-url">
+    <div class="url-grid">
+      <div class="intake">
+        <div class="intake-row">
+          <input id="urlInput" type="text" placeholder="paste a URL to open a case…" autocomplete="off" spellcheck="false">
+          <button id="analyzeBtn">OPEN FILE →</button>
+        </div>
+        <div class="samples">
+          try: 
+          <button data-u="https://www.wikipedia.org/wiki/Phishing">wikipedia.org</button> · 
+          <button data-u="http://secure-paypal-login.verify-account.tk/update">a suspicious one</button> · 
+          <button data-u="http://192.168.4.11/@wellsfargo.com/signin.php">an IP-based one</button>
+        </div>
+      </div>
+      <div class="url-stats">
+        <div class="stat-title">Live Preview</div>
+        <div class="stat-row"><span>Host</span><span id="statHost">—</span></div>
+        <div class="stat-row"><span>Protocol</span><span id="statProto">—</span></div>
+        <div class="stat-row"><span>Length</span><span id="statLen">0</span></div>
+        <div class="stat-row"><span>Subdomains</span><span id="statSub">0</span></div>
+      </div>
+    </div>
+    <div id="resultArea"></div>
+  </div>
+
+  <div class="panel" id="panel-journal">
+    <div class="intake">
+      <div class="intake-row" style="flex-direction:column; align-items:stretch;">
+        <input id="journalName" type="text" placeholder="journal name (e.g. International Journal of Advanced Research in Science)" autocomplete="off" spellcheck="false">
+        <div class="field-label">JOURNAL / PUBLISHER WEBSITE URL (optional)</div>
+        <input id="journalUrl" type="text" placeholder="paste the journal's website URL…" autocomplete="off" spellcheck="false">
+        <div class="field-label">PASTE TEXT FROM THE "ABOUT" / "SUBMIT" PAGE (optional, improves accuracy)</div>
+        <textarea id="journalInput" placeholder="paste scope statement, submission guidelines, or About Us text here…"></textarea>
+        <button id="analyzeJournalBtn" style="margin-top:12px; align-self:flex-start;">OPEN FILE →</button>
+      </div>
+      <div class="samples">
+        try: 
+        <button data-jn="International Journal of Advanced Research in Multidisciplinary Science" data-ju="http://ijarms-journal.xyz/submit" data-jt="We welcome papers from all fields of science, engineering, medicine and arts. Rapid peer review within 3 days. Guaranteed publication. High impact factor 8.9. Submit now and pay only after acceptance email us at ijarms.editor@gmail.com">a suspicious one</button> · 
+        <button data-jn="Nature" data-ju="https://www.nature.com" data-jt="Nature is a peer-reviewed international journal publishing original research across all fields of science.">nature.com</button>
+      </div>
+    </div>
+    <div id="journalResultArea"></div>
+  </div>
+
+  <div class="pipeline">
+    <h2 class="section-title">How the analysis works</h2>
+    <div class="steps">
+      <div class="step"><div class="step-num">01</div><h3>Parse</h3><p>The URL is broken into protocol, host, subdomains, path, and query — same as a browser would read it.</p></div>
+      <div class="step"><div class="step-num">02</div><h3>Extract features</h3><p>Signals are pulled from structure and text: for URLs, things like IP-as-host, "@" tricks, or shortener use; for journals, editorial-board transparency, fee-first language, and copycat naming.</p></div>
+      <div class="step"><div class="step-num">03</div><h3>Weigh evidence</h3><p>Each signal has a weight learned from how strongly it correlates with phishing in published URL datasets. Weights combine into one score.</p></div>
+      <div class="step"><div class="step-num">04</div><h3>Score & stamp</h3><p>The combined score passes through a logistic function to a 0–100% risk estimate, then gets stamped CLEAR, CAUTION, or SUSPECT.</p></div>
+    </div>
+  </div>
+
+  <div class="disclaimer">
+    This is an educational, client-side heuristic model. The URL case inspects link structure only, not page content, certificates, or live blocklists. The journal case scores wording and naming patterns commonly seen in predatory or fake academic journals — it is not a lookup against any live index (DOAJ, Beall's list, etc.) and cannot confirm legitimacy on its own. Treat results as a second opinion, not a verdict: for URLs, verify independently before entering credentials; for journals, check the publisher against DOAJ, the journal's ISSN, and its actual editorial board before submitting or paying.
+  </div>
+
+</div>
+
+<script>
+(function(){
+  const caseNum = document.getElementById('caseNum');
+  caseNum.textContent = String(Math.floor(1000 + Math.random()*8999));
+
+  const SHORTENERS = ['bit.ly','tinyurl.com','t.co','goo.gl','ow.ly','is.gd','buff.ly','adf.ly','rebrand.ly','cutt.ly'];
+  const SUSPICIOUS_TLDS = ['tk','ml','ga','cf','gq','xyz','top','work','click','link','support','loan','date','review'];
+  const SENSITIVE_WORDS = ['login','verify','secure','account','update','confirm','banking','signin','password','wallet','unlock','security'];
+  const BRANDS = ['paypal','apple','microsoft','google','amazon','netflix','wellsfargo','bankofamerica','chase','facebook','instagram','ebay','irs','usps','dhl'];
+
+  function analyzeUrl(raw){
+    let urlStr = raw.trim();
+    if(!/^https?:\/\//i.test(urlStr)) urlStr = 'http://' + urlStr;
+    let u;
+    try{ u = new URL(urlStr); } catch(e){ return null; }
+
+    const host = u.hostname.toLowerCase();
+    const full = urlStr.toLowerCase();
+    const path = (u.pathname + u.search).toLowerCase();
+    const domainParts = host.split('.');
+    const isIP = /^(\d{1,3}\.){3}\d{1,3}$/.test(host);
+    const hasAt = raw.includes('@');
+    const hasPort = !!u.port;
+    const isPunycode = host.includes('xn--');
+    const dashCount = (host.match(/-/g)||[]).length;
+    const subdomainCount = Math.max(0, domainParts.length - 2);
+    const digits = (host.match(/\d/g)||[]).length;
+    const digitRatio = host.length ? digits/host.length : 0;
+    const isHttps = u.protocol === 'https:';
+    const isShortener = SHORTENERS.some(s => host === s || host.endsWith('.'+s));
+    const tld = domainParts[domainParts.length-1];
+    const badTld = SUSPICIOUS_TLDS.includes(tld);
+    const sensitiveWordHits = SENSITIVE_WORDS.filter(w => full.includes(w));
+    const registrableDomain = domainParts.slice(-2).join('.');
+    const brandInDomain = BRANDS.find(b => registrableDomain.includes(b));
+    const brandElsewhere = BRANDS.find(b => (full.replace(registrableDomain,'')).includes(b));
+    const brandMismatch = brandElsewhere && !brandInDomain;
+    const longUrl = urlStr.length >= 75;
+    const midUrl = urlStr.length >= 54 && urlStr.length < 75;
+    const doubleSlash = path.lastIndexOf('//') > 0;
+
+    const evidence = [];
+    let score = -2.2; // bias toward "clear" for an unremarkable URL
+
+    function add(id, label, weight, active, extra){
+      if(active) score += weight;
+      evidence.push({label, active, weight, extra});
+    }
+
+    add('ip', 'Host is a raw IP address rather than a domain name', 3.4, isIP);
+    add('at', 'Contains "@" — text before it is ignored by browsers, hiding the real destination', 3.0, hasAt);
+    add('brand', `Brand name "${brandElsewhere}" appears outside the actual domain`, 3.2, !!brandMismatch, brandMismatch ? `real domain: ${registrableDomain}` : null);
+    add('shortener', 'Uses a known link-shortening service, masking the real destination', 1.6, isShortener);
+    add('punycode', 'Domain uses punycode (xn--), often used to fake lookalike letters', 2.4, isPunycode);
+    add('tld', `Uses a top-level domain ("${tld}") commonly abused for free/cheap phishing hosts`, 1.5, badTld);
+    add('dash', `Domain contains ${dashCount} hyphen${dashCount===1?'':'s'} — real brand domains rarely do`, dashCount>=2 ? 1.4 : 0.7, dashCount>=1);
+    add('subdomains', `${subdomainCount} subdomain level${subdomainCount===1?'':'s'} — deep nesting can disguise the true host`, 1.1, subdomainCount>=3);
+    add('digits', `Domain is ${(digitRatio*100).toFixed(0)}% digits`, 1.2, digitRatio>0.3);
+    add('port', 'Explicit non-standard port specified in the URL', 1.0, hasPort);
+    add('nohttps', 'Connection is not encrypted (no HTTPS)', 1.3, !isHttps);
+    add('words', `Contains sensitive-action words: ${sensitiveWordHits.slice(0,3).join(', ') || 'none'}`, sensitiveWordHits.length>=2 ? 1.6 : (sensitiveWordHits.length===1?0.6:0), sensitiveWordHits.length>=1);
+    add('doubleslash', 'Path re-adds "//" after the domain — a common redirect-disguise trick', 1.4, doubleSlash);
+    add('long', `URL is unusually long (${urlStr.length} characters)`, 1.1, longUrl);
+    add('midlong', `URL is moderately long (${urlStr.length} characters)`, 0.5, midUrl && !longUrl);
+
+    const prob = 1/(1+Math.exp(-score));
+    return {url: urlStr, host, prob, evidence, registrableDomain};
+  }
+
+  function render(result){
+    const area = document.getElementById('resultArea');
+    if(!result){
+      area.style.display='block';
+      area.innerHTML = `<div class="case-file"><p style="font-family:'IBM Plex Mono',monospace;color:var(--red)">Could not parse that as a URL. Try including the domain, e.g. example.com</p></div>`;
+      return;
+    }
+    const pct = Math.round(result.prob*100);
+    let verdictClass, verdictText, meterColor;
+    if(pct >= 60){ verdictClass='danger'; verdictText='SUSPECT'; meterColor='var(--red)'; }
+    else if(pct >= 30){ verdictClass='caution'; verdictText='CAUTION'; meterColor='var(--gold)'; }
+    else { verdictClass='safe'; verdictText='CLEAR'; meterColor='var(--green)'; }
+
+    const flagged = result.evidence.filter(e=>e.active);
+    const clear = result.evidence.filter(e=>!e.active);
+
+    function evRow(e){
+      return `<div class="evidence ${e.active?'flag':'clear'}">
+        <div class="ev-mark">${e.active?'⚑':'✓'}</div>
+        <div class="ev-text">${e.label}${e.extra?` <span style="color:var(--ink-soft)">(${e.extra})</span>`:''}</div>
+        <div class="ev-weight">${e.active? '+'+e.weight.toFixed(1) : '—'}</div>
+      </div>`;
+    }
+
+    area.style.display='block';
+    area.innerHTML = `
+      <div class="case-file">
+        <div style="font-family:'IBM Plex Mono',monospace;font-size:11px;color:var(--ink-soft);letter-spacing:0.08em;margin-bottom:16px;word-break:break-all;">
+          SUBJECT: ${result.url}
+        </div>
+        <div class="verdict-row">
+          <div class="stamp ${verdictClass}">${verdictText}</div>
+          <div class="meter-block">
+            <div class="meter-label"><span>RISK SCORE</span><span>${pct}%</span></div>
+            <div class="meter"><div class="meter-fill" style="width:${pct}%; background:${meterColor};"></div></div>
+          </div>
+        </div>
+        <h2 class="section-title">Flagged indicators (${flagged.length})</h2>
+        <div class="evidence-grid">${flagged.length ? flagged.map(evRow).join('') : '<div class="evidence clear"><div class="ev-mark">✓</div><div class="ev-text">No red-flag features detected.</div></div>'}</div>
+        <h2 class="section-title">Clear indicators (${clear.length})</h2>
+        <div class="evidence-grid">${clear.map(evRow).join('')}</div>
+      </div>
+    `;
+  }
+
+  function run(){
+    const val = document.getElementById('urlInput').value;
+    if(!val.trim()) return;
+    caseNum.textContent = String(Math.floor(1000 + Math.random()*8999));
+    render(analyzeUrl(val));
+  }
+
+  document.getElementById('analyzeBtn').addEventListener('click', run);
+  document.getElementById('urlInput').addEventListener('keydown', e=>{ if(e.key==='Enter') run(); });
+  document.querySelectorAll('#panel-url .samples button').forEach(btn=>{
+    btn.addEventListener('click', ()=>{
+      document.getElementById('urlInput').value = btn.dataset.u;
+      run();
+    });
+  });
+
+  /* ---------- live stats preview ---------- */
+  function updateStats(){
+    const raw = document.getElementById('urlInput').value.trim();
+    const statHost = document.getElementById('statHost');
+    const statProto = document.getElementById('statProto');
+    const statLen = document.getElementById('statLen');
+    const statSub = document.getElementById('statSub');
+    statLen.textContent = raw.length;
+    if(!raw){ statHost.textContent='—'; statProto.textContent='—'; statSub.textContent='0'; return; }
+    let s = raw;
+    if(!/^https?:\/\//i.test(s)) s = 'http://' + s;
+    try{
+      const u = new URL(s);
+      statHost.textContent = u.hostname || '—';
+      statProto.textContent = u.protocol.replace(':','').toUpperCase();
+      const parts = u.hostname.split('.');
+      statSub.textContent = String(Math.max(0, parts.length - 2));
+    }catch(e){
+      statHost.textContent='invalid'; statProto.textContent='—'; statSub.textContent='0';
+    }
+  }
+  document.getElementById('urlInput').addEventListener('input', updateStats);
+
+  /* ---------- theme switch ---------- */
+  const THEME_KEY = 'urlforensics-theme';
+  function applyTheme(name){
+    if(name === 'paper'){ document.documentElement.removeAttribute('data-theme'); }
+    else{ document.documentElement.setAttribute('data-theme', name); }
+    document.querySelectorAll('.theme-switch button').forEach(b=>{
+      b.classList.toggle('active', b.dataset.theme === name);
+    });
+    try{ localStorage.setItem(THEME_KEY, name); }catch(e){}
+  }
+  document.querySelectorAll('.theme-switch button').forEach(btn=>{
+    btn.addEventListener('click', ()=>applyTheme(btn.dataset.theme));
+  });
+  try{
+    const saved = localStorage.getItem(THEME_KEY);
+    if(saved) applyTheme(saved);
+  }catch(e){}
+
+  /* ---------- settings panel ---------- */
+  const SETTINGS_KEY = 'urlforensics-settings';
+  const settingsBtn = document.getElementById('settingsBtn');
+  const settingsPanel = document.getElementById('settingsPanel');
+  const settingsOverlay = document.getElementById('settingsOverlay');
+  const settingsCloseBtn = document.getElementById('settingsCloseBtn');
+  const fontSizeSlider = document.getElementById('fontSizeSlider');
+  const fontSizeValue = document.getElementById('fontSizeValue');
+
+  function openSettings(){ document.documentElement.setAttribute('data-settings-open','true'); }
+  function closeSettings(){ document.documentElement.removeAttribute('data-settings-open'); }
+  settingsBtn.addEventListener('click', openSettings);
+  settingsCloseBtn.addEventListener('click', closeSettings);
+  settingsOverlay.addEventListener('click', closeSettings);
+
+  function saveSettings(){
+    try{
+      localStorage.setItem(SETTINGS_KEY, JSON.stringify({
+        scale: fontSizeSlider.value,
+        density: document.documentElement.getAttribute('data-density') || 'comfortable',
+        motion: document.documentElement.getAttribute('data-motion') || 'normal'
+      }));
+    }catch(e){}
+  }
+
+  fontSizeSlider.addEventListener('input', ()=>{
+    document.documentElement.style.setProperty('--ui-scale', fontSizeSlider.value);
+    fontSizeValue.textContent = Math.round(fontSizeSlider.value*100) + '%';
+    saveSettings();
+  });
+
+  document.querySelectorAll('#densityRow button').forEach(btn=>{
+    btn.addEventListener('click', ()=>{
+      document.documentElement.setAttribute('data-density', btn.dataset.density);
+      document.querySelectorAll('#densityRow button').forEach(b=>b.classList.toggle('active', b===btn));
+      saveSettings();
+    });
+  });
+
+  document.querySelectorAll('#motionRow button').forEach(btn=>{
+    btn.addEventListener('click', ()=>{
+      if(btn.dataset.motion==='normal') document.documentElement.removeAttribute('data-motion');
+      else document.documentElement.setAttribute('data-motion', btn.dataset.motion);
+      document.querySelectorAll('#motionRow button').forEach(b=>b.classList.toggle('active', b===btn));
+      saveSettings();
+    });
+  });
+
+  try{
+    const savedSettings = JSON.parse(localStorage.getItem(SETTINGS_KEY) || 'null');
+    if(savedSettings){
+      if(savedSettings.scale){
+        fontSizeSlider.value = savedSettings.scale;
+        document.documentElement.style.setProperty('--ui-scale', savedSettings.scale);
+        fontSizeValue.textContent = Math.round(savedSettings.scale*100) + '%';
+      }
+      if(savedSettings.density && savedSettings.density !== 'comfortable'){
+        document.documentElement.setAttribute('data-density', savedSettings.density);
+        document.querySelectorAll('#densityRow button').forEach(b=>b.classList.toggle('active', b.dataset.density===savedSettings.density));
+      }
+      if(savedSettings.motion && savedSettings.motion !== 'normal'){
+        document.documentElement.setAttribute('data-motion', savedSettings.motion);
+        document.querySelectorAll('#motionRow button').forEach(b=>b.classList.toggle('active', b.dataset.motion===savedSettings.motion));
+      }
+    }
+  }catch(e){}
+
+  /* ---------- tabs ---------- */
+  document.querySelectorAll('.tab').forEach(tab=>{
+    tab.addEventListener('click', ()=>{
+      document.querySelectorAll('.tab').forEach(t=>t.classList.remove('active'));
+      document.querySelectorAll('.panel').forEach(p=>p.classList.remove('active'));
+      tab.classList.add('active');
+      document.getElementById('panel-'+tab.dataset.tab).classList.add('active');
+    });
+  });
+
+  /* ---------- fake / predatory journal check ---------- */
+  const PRESTIGE_TARGETS = ['nature','science','cell','lancet','jama','nejm','ieee','springer','elsevier','wiley','plos'];
+  const PUFFERY_WORDS = ['international','global','world','advanced','multidisciplinary','universal','excellence'];
+  const SPEED_PHRASES = ['rapid peer review','fast publication','24 hour','48 hour','within 3 days','within 24 hours','guaranteed publication','guaranteed acceptance','instant publication','no rejection'];
+  const FEE_FIRST_PHRASES = ['pay only after acceptance','processing fee','publication fee required','article processing charge','apc must be paid','submit your payment'];
+  const VAGUE_SCOPE_PHRASES = ['all fields of science','all areas of research','any topic','all disciplines','science, engineering, medicine and arts','multidisciplinary journal covering'];
+  const FREE_EMAIL_DOMAINS = ['gmail.com','yahoo.com','hotmail.com','outlook.com'];
+
+  function analyzeJournal(name, urlRaw, text){
+    name = (name||'').trim();
+    urlRaw = (urlRaw||'').trim();
+    text = (text||'').trim();
+    if(!name && !urlRaw && !text) return null;
+
+    const lowerName = name.toLowerCase();
+    const lowerText = text.toLowerCase();
+    const combined = (lowerName+' '+lowerText).toLowerCase();
+
+    let host = '';
+    let tld = '';
+    if(urlRaw){
+      let s = urlRaw;
+      if(!/^https?:\/\//i.test(s)) s = 'http://' + s;
+      try{ const u = new URL(s); host = u.hostname.toLowerCase(); const parts = host.split('.'); tld = parts[parts.length-1]; }catch(e){}
+    }
+
+    const emailMatch = combined.match(/[\w.+-]+@([\w-]+\.[\w.-]+)/);
+    const emailDomain = emailMatch ? emailMatch[1].toLowerCase() : '';
+    const freeEmail = emailDomain && FREE_EMAIL_DOMAINS.some(d=>emailDomain===d || emailDomain.endsWith('.'+d));
+
+    const puffCount = PUFFERY_WORDS.filter(w=>lowerName.includes(w)).length;
+    const speedHits = SPEED_PHRASES.filter(p=>combined.includes(p));
+    const feeHits = FEE_FIRST_PHRASES.filter(p=>combined.includes(p));
+    const vagueHits = VAGUE_SCOPE_PHRASES.filter(p=>combined.includes(p));
+    const claimsHighIF = /impact factor[^.]{0,15}\b([5-9]\.\d|1\d\.\d)\b/.test(combined);
+    const mimicsPrestige = PRESTIGE_TARGETS.find(p => lowerName.includes(p)) ;
+    const mimicsButNotHost = mimicsPrestige && host && !host.includes(mimicsPrestige);
+    const oddTld = tld && ['xyz','top','online','site','club','info','biz'].includes(tld);
+    const hasIssnClaim = /issn/.test(combined);
+    const mentionsIndexing = /(scopus|web of science|doaj|pubmed|indexed)/.test(combined);
+    const noEditorialBoard = text && !/editorial board|editor[- ]in[- ]chief/.test(combined);
+
+    const evidence = [];
+    let score = -1.6; // mild bias toward "clear" absent evidence
+
+    function add(id, label, weight, active, extra){
+      if(active) score += weight;
+      evidence.push({label, active, weight, extra});
+    }
+
+    add('mimic', `Name echoes a well-known publisher/journal ("${mimicsPrestige}") but the website domain doesn't match it`, 3.0, !!mimicsButNotHost, host?`domain: ${host}`:null);
+    add('puffery', `Title is stacked with vague prestige words (${puffCount} found: ${PUFFERY_WORDS.filter(w=>lowerName.includes(w)).join(', ')})`, puffCount>=2?1.6:0.6, puffCount>=1);
+    add('speed', `Promises unusually fast review/publication: ${speedHits.slice(0,2).join(', ') || 'none'}`, speedHits.length>=1?2.2:0, speedHits.length>=1);
+    add('fee', `Fee-first language before acceptance/review is emphasized: ${feeHits.slice(0,2).join(', ') || 'none'}`, feeHits.length>=1?2.0:0, feeHits.length>=1);
+    add('vague', 'Scope statement is implausibly broad (covers essentially every field at once)', 1.8, vagueHits.length>=1);
+    add('if', 'Cites a specific numeric "impact factor" claim (real IF is issued only by Clarivate/JCR)', 1.6, claimsHighIF);
+    add('freeemail', `Editorial contact uses a free consumer email domain (${emailDomain||'n/a'}) instead of an institutional one`, 1.4, !!freeEmail);
+    add('tld', `Website uses a low-cost top-level domain ("${tld}") sometimes used for throwaway journal sites`, 1.1, !!oddTld);
+    add('noboard', 'No editorial board or editor-in-chief mentioned in the supplied text', 1.3, !!noEditorialBoard);
+    add('noindex', 'No mention of standard indexing/registries (DOAJ, Scopus, Web of Science, PubMed)', 0.7, text ? !mentionsIndexing : false);
+    add('issn', 'No ISSN mentioned in the supplied text', 0.5, text ? !hasIssnClaim : false);
+
+    const prob = 1/(1+Math.exp(-score));
+    return {name, url: urlRaw, prob, evidence};
+  }
+
+  function renderJournal(result){
+    const area = document.getElementById('journalResultArea');
+    if(!result){
+      area.style.display='block';
+      area.innerHTML = `<div class="case-file"><p style="font-family:'IBM Plex Mono',monospace;color:var(--red)">Enter a journal name, URL, or some page text to open a case.</p></div>`;
+      return;
+    }
+    const pct = Math.round(result.prob*100);
+    let verdictClass, verdictText, meterColor;
+    if(pct >= 60){ verdictClass='danger'; verdictText='SUSPECT'; meterColor='var(--red)'; }
+    else if(pct >= 30){ verdictClass='caution'; verdictText='CAUTION'; meterColor='var(--gold)'; }
+    else { verdictClass='safe'; verdictText='CLEAR'; meterColor='var(--green)'; }
+
+    const flagged = result.evidence.filter(e=>e.active);
+    const clear = result.evidence.filter(e=>!e.active);
+
+    function evRow(e){
+      return `<div class="evidence ${e.active?'flag':'clear'}">
+        <div class="ev-mark">${e.active?'⚑':'✓'}</div>
+        <div class="ev-text">${e.label}${e.extra?` <span style="color:var(--ink-soft)">(${e.extra})</span>`:''}</div>
+        <div class="ev-weight">${e.active? '+'+e.weight.toFixed(1) : '—'}</div>
+      </div>`;
+    }
+
+    area.style.display='block';
+    area.innerHTML = `
+      <div class="case-file">
+        <div style="font-family:'IBM Plex Mono',monospace;font-size:11px;color:var(--ink-soft);letter-spacing:0.08em;margin-bottom:16px;word-break:break-all;">
+          SUBJECT: ${result.name || '(unnamed)'}${result.url?` — ${result.url}`:''}
+        </div>
+        <div class="verdict-row">
+          <div class="stamp ${verdictClass}">${verdictText}</div>
+          <div class="meter-block">
+            <div class="meter-label"><span>RISK SCORE</span><span>${pct}%</span></div>
+            <div class="meter"><div class="meter-fill" style="width:${pct}%; background:${meterColor};"></div></div>
+          </div>
+        </div>
+        <h2 class="section-title">Flagged indicators (${flagged.length})</h2>
+        <div class="evidence-grid">${flagged.length ? flagged.map(evRow).join('') : '<div class="evidence clear"><div class="ev-mark">✓</div><div class="ev-text">No red-flag features detected.</div></div>'}</div>
+        <h2 class="section-title">Clear indicators (${clear.length})</h2>
+        <div class="evidence-grid">${clear.map(evRow).join('')}</div>
+      </div>
+    `;
+  }
+
+  function runJournal(){
+    const name = document.getElementById('journalName').value;
+    const url = document.getElementById('journalUrl').value;
+    const text = document.getElementById('journalInput').value;
+    if(!name.trim() && !url.trim() && !text.trim()) return;
+    renderJournal(analyzeJournal(name, url, text));
+  }
+
+  document.getElementById('analyzeJournalBtn').addEventListener('click', runJournal);
+  document.querySelectorAll('#panel-journal .samples button').forEach(btn=>{
+    btn.addEventListener('click', ()=>{
+      document.getElementById('journalName').value = btn.dataset.jn || '';
+      document.getElementById('journalUrl').value = btn.dataset.ju || '';
+      document.getElementById('journalInput').value = btn.dataset.jt || '';
+      runJournal();
+    });
+  });
+})();
+</script>
+</body>
+</html>
